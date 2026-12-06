@@ -6,6 +6,22 @@ from datetime import date
 from odoo.addons.ets_inscripcion import catalogs
 
 
+_NIT_CONSUMIDOR_FINAL = {'CF', 'CONSUMIDORFINAL', 'CONSUMIDOR', 'CFINAL'}
+
+
+def _normalizar_nit(raw):
+    """CF, C/F, C.F. y «Consumidor Final» se guardan como CF. Un NIT numérico queda en dígitos y K final."""
+    text = (raw or '').strip()
+    compact = ''.join(ch for ch in text.upper() if ch.isalnum())
+    if compact in _NIT_CONSUMIDOR_FINAL:
+        return 'CF'
+    if compact.endswith('K') and compact[:-1].isdigit():
+        return compact
+    if compact.isdigit():
+        return compact
+    return text
+
+
 def _studio_write(vals, field_name, value):
     Lead = request.env['crm.lead'].sudo()
     if field_name in Lead._fields and value:
@@ -182,7 +198,8 @@ class EtsInscripcion(http.Controller):
             'x_direccion_empresa': kwargs.get('direccion_empresa'),
             'x_empresa_paga': kwargs.get('empresa_paga'),
             'x_recibo_nombre': kwargs.get('recibo_nombre'),
-            'x_nit': kwargs.get('nit'),
+            'x_recibo_direccion': kwargs.get('recibo_direccion'),
+            'x_nit': _normalizar_nit(kwargs.get('nit')),
             'x_posee_vehiculo': kwargs.get('posee_vehiculo'),
             'x_tipo_vehiculo': kwargs.get('tipo_vehiculo'),
             'x_placa_vehiculo': kwargs.get('placa_vehiculo'),
