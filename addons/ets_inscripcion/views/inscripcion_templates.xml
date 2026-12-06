@@ -236,14 +236,26 @@
                                         <input type="radio" name="empresa_paga" value="parcial" class="ms-3"/> Parcial
                                     </div>
                                 </div>
-                                <div class="mb-3">
-                                    <label class="form-label">Emitir recibo a nombre de:</label>
-                                    <input type="text" name="recibo_nombre" class="form-control"/>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">NIT</label>
-                                    <input type="text" name="nit" id="nit" class="form-control" placeholder="Ej: 31595014 o 31595014K"/>
-                                    <small class="text-muted">Sin guión. Solo números y la letra K al final si aplica.</small>
+                                <div class="border rounded p-3 mb-3">
+                                    <h5 class="h6 text-primary mb-2">Datos para el recibo</h5>
+                                    <p class="small text-muted mb-3">Aquí solo se anotan los datos. El recibo no se emite en este formulario.</p>
+                                    <div class="mb-2">
+                                        <label class="form-label" for="nit">NIT</label>
+                                        <input type="text" name="nit" id="nit" class="form-control" placeholder="CF o el número de NIT" autocomplete="off"/>
+                                        <small class="text-muted">Sin guión. Consumidor final: CF, C/F o Consumidor Final.</small>
+                                    </div>
+                                    <div id="aviso_recibo" class="alert alert-info py-2 mt-3 mb-3" role="status"></div>
+                                    <div class="mb-3">
+                                        <label class="form-label" for="recibo_nombre">Nombre para el recibo</label>
+                                        <input type="text" name="recibo_nombre" id="recibo_nombre" class="form-control"
+                                               t-att-value="(lead.name or lead.contact_name or lead.partner_name or '') if lead else ''"
+                                               t-att-data-nombre-alumno="(lead.name or lead.contact_name or lead.partner_name or '') if lead else ''"/>
+                                    </div>
+                                    <div class="mb-0">
+                                        <label class="form-label" for="recibo_direccion">Dirección para el recibo</label>
+                                        <input type="text" name="recibo_direccion" id="recibo_direccion" class="form-control"/>
+                                        <small id="ayuda_recibo_direccion" class="text-muted"></small>
+                                    </div>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Posee Vehículo</label>
@@ -313,6 +325,51 @@
                 function sanitize(val) {
                     if (!val) return '';
                     return val.replace(/[&lt;&gt;"'`;]/g, '');
+                }
+
+                var reciboNombreManual = false;
+
+                function compactNit(raw) {
+                    return (raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+                }
+
+                function esConsumidorFinal(raw) {
+                    var compacto = compactNit(raw);
+                    if (!compacto) return true;
+                    var formas = ['CF', 'CONSUMIDORFINAL', 'CFINAL'];
+                    for (var i = 0; i &lt; formas.length; i++) {
+                        if (formas[i].indexOf(compacto) === 0) return true;
+                    }
+                    return false;
+                }
+
+                function nombreAlumnoRecibo() {
+                    var escrito = document.getElementById('nombre_alumno');
+                    if (escrito &amp;&amp; escrito.value.trim()) return escrito.value.trim();
+                    var campo = document.getElementById('recibo_nombre');
+                    return campo ? (campo.getAttribute('data-nombre-alumno') || '') : '';
+                }
+
+                function actualizarAvisoRecibo() {
+                    var nit = document.getElementById('nit');
+                    var aviso = document.getElementById('aviso_recibo');
+                    var nombre = document.getElementById('recibo_nombre');
+                    var ayudaDir = document.getElementById('ayuda_recibo_direccion');
+                    if (!nit || !aviso || !nombre) return;
+                    var cf = esConsumidorFinal(nit.value);
+                    if (cf &amp;&amp; !reciboNombreManual) {
+                        var alumno = nombreAlumnoRecibo();
+                        if (alumno) nombre.value = alumno;
+                    }
+                    if (cf) {
+                        aviso.className = 'alert alert-info py-2 mt-3 mb-3';
+                        aviso.textContent = 'Consumidor final (CF): el nombre queda con el del alumno. Si escribe un NIT, el nombre y la dirección tienen que ser los de esa persona o empresa, no los del alumno.';
+                        if (ayudaDir) ayudaDir.textContent = 'Opcional si el recibo es de consumidor final.';
+                    } else {
+                        aviso.className = 'alert alert-warning py-2 mt-3 mb-3';
+                        aviso.textContent = 'Este NIT no es de consumidor final. Escriba el nombre y la dirección tal como corresponden a ese NIT. Si otra persona paga el curso, no deje el nombre del alumno.';
+                        if (ayudaDir) ayudaDir.textContent = 'Use la dirección que corresponde al NIT.';
+                    }
                 }
 
                 function parseJson(id, fallback) {
@@ -438,11 +495,27 @@
                         this.value = this.value.replace(/[^0-9]/g, '').slice(0, 8);
                     });
 
-                    // NIT: números y K
                     var nit = document.getElementById('nit');
-                    if (nit) nit.addEventListener('input', function() {
-                        this.value = this.value.replace(/[^0-9kK]/g, '').toUpperCase();
-                    });
+                    if (nit) {
+                        nit.addEventListener('input', actualizarAvisoRecibo);
+                        nit.addEventListener('blur', function() {
+                            var compacto = compactNit(this.value);
+                            if (compacto === 'CF' || compacto === 'CONSUMIDORFINAL' || compacto === 'CONSUMIDOR' || compacto === 'CFINAL') {
+                                this.value = 'CF';
+                            } else if (/^[0-9]+K?$/.test(compacto)) {
+                                this.value = compacto;
+                            }
+                            actualizarAvisoRecibo();
+                        });
+                    }
+                    var reciboNombre = document.getElementById('recibo_nombre');
+                    if (reciboNombre) {
+                        reciboNombre.addEventListener('input', function() {
+                            var escrito = this.value.trim();
+                            reciboNombreManual = escrito !== '' &amp;&amp; escrito !== nombreAlumnoRecibo();
+                        });
+                    }
+                    actualizarAvisoRecibo();
 
                     // Carné: alfanumérico
                     var carne = document.getElementById('carne');
@@ -475,6 +548,7 @@
                             btn.setAttribute('disabled', '1');
                         }
                     }
+                    actualizarAvisoRecibo();
                 }
 
                 function nextStep(current) {
